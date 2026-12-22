@@ -4,7 +4,8 @@ name: APK 빌드 · 릴리스
 #   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
-# 종류: share(배포용, party.lm27.app) · dev(제작용, party.lm27.app.dev) · both(둘 다 한 릴리스에)
+# 종류: share(배포용, 태그 v<버전>) · dev(제작용, 태그 dev-v<버전>) · both(둘 다, 릴리스 두 개)
+# 버전 코드는 실행 번호로 정해지므로 두 앱을 따로 실행해도 매번 커진다
 # 서명 키 (둘 중 하나):
 #   A. 태블릿 · 폰: Secret LM27_KEY_PASS 하나 + "서명 키 만들기" 워크플로가 만든 signing/lm27-release.jks.enc
 #   B. 컴퓨터에서 만든 키: Secrets LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD
@@ -22,8 +23,8 @@ on:
       kind:
         description: '만들 앱 (share 배포용 · dev 제작용 · both 둘 다)'
         type: choice
-        options: [both, share, dev]
-        default: both
+        options: [share, dev, both]
+        default: share
       prerelease:
         description: '프리릴리스로 올리기'
         type: boolean
@@ -132,19 +133,31 @@ jobs:
           echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: 릴리스 올리기
+        # 배포용 = 태그 v<버전> · 제작용 = 태그 dev-v<버전> (따로 진행, 버전도 따로 정해도 됨)
         env:
           GH_TOKEN: ${{ github.token }}
           PRE: ${{ inputs.prerelease && '--prerelease' || '' }}
         run: |
-          cat > notes.md <<NOTES
-          LM27 안드로이드 앱 (오프라인 전용) ${VERSION}
+          tag_of() { if [ "$1" = share ]; then echo "v${VERSION}"; else echo "dev-v${VERSION}"; fi; }
+          apk_of() { if [ "$1" = share ]; then echo "LM27-${VERSION}.apk"; else echo "LM27-dev-${VERSION}.apk"; fi; }
+          KINDS=""; for F in share dev; do [ -f "$(apk_of $F)" ] && KINDS="$KINDS $F"; done
+          for F in $KINDS; do   # 하나라도 이미 있으면 아무것도 올리지 않는다
+            if gh release view "$(tag_of $F)" > /dev/null 2>&1; then
+              echo "::error::릴리스 $(tag_of $F) 가 이미 있습니다. 다른 버전으로 실행하세요"; exit 1; fi
+          done
+          for F in $KINDS; do
+            if [ "$F" = share ]; then NAME="배포용"; PKG="party.lm27.app"; TITLE="LM27 ${VERSION}"
+            else NAME="제작용"; PKG="party.lm27.app.dev"; TITLE="LM27 개발 ${VERSION}"; fi
+            cat > notes.md <<NOTES
+          LM27 안드로이드 앱 ${NAME} (오프라인 전용) ${VERSION}
 
+          - 패키지: ${PKG} (배포용 party.lm27.app · 제작용 party.lm27.app.dev는 따로 설치되고 저장 데이터도 따로입니다)
           - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF})
           - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
-          - LM27-${VERSION}.apk = 배포용 (party.lm27.app) · LM27-dev-${VERSION}.apk = 제작용 (party.lm27.app.dev). 둘은 따로 설치되고 저장 데이터도 따로입니다.
           - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
           - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
 
           설치: APK를 받아 열고 "출처를 알 수 없는 앱 설치"를 허용하세요. 안드로이드 7.0 이상.
           NOTES
-          gh release create "v${VERSION}" $APKS --target "$GITHUB_SHA" --title "LM27 ${VERSION}" --notes-file notes.md $PRE
+            gh release create "$(tag_of $F)" "$(apk_of $F)" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md $PRE
+          done

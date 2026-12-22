@@ -32,9 +32,9 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 | 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |
 | 아이콘 | `android/app/src/main/res/mipmap-*` | `android/app/src/dev/res/mipmap-*` (DEV 띠) |
 | 시작 화면 | `android/app/src/main/res/drawable*/splash.png` | `android/app/src/dev/res/drawable*/splash.png` |
-| 릴리스 파일 | `LM27-<버전>.apk` | `LM27-dev-<버전>.apk` |
+| 릴리스 태그 · 파일 | `v<버전>` · `LM27-<버전>.apk` | `dev-v<버전>` · `LM27-dev-<버전>.apk` |
 
-제작용 패키지 이름은 `android/app/build.gradle`의 `productFlavors › dev`에서 정한다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
+패키지 이름: 배포용은 `android/app/build.gradle`의 `defaultConfig › applicationId`, 제작용은 그 뒤에 `productFlavors › dev › applicationIdSuffix`가 붙는다 (제작용만 통째로 바꾸려면 dev 안에 `applicationId "..."`). 워크플로의 "종류"를 share / dev로 따로 실행하면 두 앱을 각자의 버전으로 진행할 수 있다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
 
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
