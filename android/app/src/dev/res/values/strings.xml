@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <!-- 제작용 앱 이름. 배포용 이름은 src/main/res/values/strings.xml -->
 <resources>
-    <string name="app_name">LM 27 개발</string>
+    <string name="EBS온라인클래스">LM 27 개발</string>
     <string name="title_activity_main">LM 27 개발</string>
     <string name="custom_url_scheme">party.lm27.app.dev</string>
 </resources>
