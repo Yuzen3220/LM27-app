@@ -30,11 +30,16 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 |---|---|---|
 | 패키지 | `party.lm27.app` | `party.lm27.app.dev` |
 | 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |
-| 아이콘 | `android/app/src/main/res/mipmap-*` | `android/app/src/dev/res/mipmap-*` (DEV 띠) |
+| 아이콘 | `android/app/src/main/res/mipmap-xxxhdpi/` | `android/app/src/dev/res/mipmap-xxxhdpi/` (DEV 띠) |
 | 시작 화면 | `android/app/src/main/res/drawable*/splash.png` | `android/app/src/dev/res/drawable*/splash.png` |
 | 릴리스 태그 · 파일 | `v<버전>` · `LM27-<버전>.apk` | `dev-v<버전>` · `LM27-dev-<버전>.apk` |
 
 패키지 이름: 배포용은 `android/app/build.gradle`의 `defaultConfig › applicationId`, 제작용은 그 뒤에 `productFlavors › dev › applicationIdSuffix`가 붙는다 (제작용만 통째로 바꾸려면 dev 안에 `applicationId "..."`). 워크플로의 "종류"를 share / dev로 따로 실행하면 두 앱을 각자의 버전으로 진행할 수 있다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
+
+아이콘은 종류마다 그림 두 장만 바꾸면 된다 (작은 화면용은 안드로이드가 줄여서 쓴다):
+- `mipmap-xxxhdpi/ic_launcher_foreground.png` 432×432, 투명 배경, 그림은 가운데 약 264×264 안에 (안드로이드 8.0 이상, 모양은 기기가 둥글게 · 네모로 자름)
+- `mipmap-xxxhdpi/ic_launcher.png` 192×192, 배경까지 그린 완성 아이콘 (안드로이드 7.x용)
+- 배경색: `android/app/src/main/res/values/ic_launcher_background.xml`
 
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
