@@ -1,6 +1,6 @@
 name: APK 빌드 · 릴리스
 
-# 실행: Actions 탭 › "APK 빌드 · 릴리스" › Run workflow (수동) · 매일 04:41 KST 자동 (원본 main이 바뀐 날만, 배포용만)
+# 실행: Actions 탭 › "APK 빌드 · 릴리스" › Run workflow (수동) · 매시 정각 자동 (원본 main이 바뀌었을 때만, 배포용만)
 #   1) 원본 게임 레포(2piece227)를 읽기만 해서(고치지 않음, 원본에 쓰는 권한 없음) prepare.sh로 www/를 만들고
 #      자동 점검(safety/check.sh): 모르는 외부 주소가 새로 생기거나 앱 오프라인 장치가 기대는 코드가 바뀌면 멈춘다
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
@@ -13,7 +13,7 @@ name: APK 빌드 · 릴리스
 
 on:
   schedule:
-    - cron: '41 19 * * *'   # 19:41 UTC = 04:41 KST
+    - cron: '0 * * * *'   # 매시 정각 (GitHub 사정으로 몇 분~수십 분 늦을 수 있음)
   workflow_dispatch:
     inputs:
       version:
