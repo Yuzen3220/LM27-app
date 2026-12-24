@@ -206,3 +206,27 @@ jobs:
           NOTES
             gh release create "$(tag_of $F)" "$(apk_of $F)" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md $PRE
           done
+
+      - name: 디스코드 관리자 채널에 알리기
+        # Secret DISCORD_WEBHOOK_URL(관리자 채널 웹후크 주소)이 있을 때만. 실패해도 릴리스는 성공으로 남는다
+        continue-on-error: true
+        env:
+          HOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "DISCORD_WEBHOOK_URL Secret이 없어 건너뜁니다"; exit 0; fi
+          R="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases"
+          if [ "$EVENT" = schedule ]; then HOW="자동 빌드"; else HOW="수동 빌드"; fi
+          MSG="📦 **LM27 ${VERSION}** · 본 서버 ${GAME_VER} · 버전 코드 $((100 + VCODE)) · ${HOW}"
+          for F in share dev; do
+            if [ "$F" = share ]; then A="LM27-${TAGV}.apk"; T="v${TAGV}"; N="배포용"; else A="LM27-dev-${TAGV}.apk"; T="dev-v${TAGV}"; N="제작용"; fi
+            [ -f "$A" ] || continue
+            MSG="${MSG}
+          ${N} APK 받기: <${R}/download/${T}/${A}>
+          ${N} 릴리스: <${R}/tag/${T}>"
+          done
+          MSG="${MSG}
+          게임 원본 ${GAME_SHA} · 기존 앱 위에 덮어 설치"
+          jq -n --arg c "$MSG" '{username: "LM27 빌드", content: $c, allowed_mentions: {parse: []}}' > hook.json
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' --data @hook.json "$HOOK" && echo "디스코드에 알렸습니다"
+          rm -f hook.json

@@ -48,6 +48,10 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 - 빌드 전 자동 점검 `safety/check.sh`: 처음 보는 외부 주소가 게임 코드에 생기거나, 앱이 끄는 게임 코드(로그인 · 클라우드 세이브 · 온라인 · 공지 · 백업)가 바뀌면 멈춘다. 멈추면 Actions 탭에 빨간 실패로 남는다. 확인 후 괜찮은 주소는 `safety/known-hosts.txt`에 추가.
 - 원본이 비공개로 바뀌면 원본을 읽지 못해 실패한다. GitHub는 60일 동안 레포에 활동이 없으면 예약 실행을 멈춘다 (Actions 탭에서 다시 켜기).
 
+## 디스코드 알림
+
+릴리스가 올라가면 관리자 채널에 버전과 APK 바로 받기 링크를 올린다 (자동 · 수동 빌드 모두). 쓰려면 디스코드 채널 편집 › 연동 › 웹후크에서 만든 주소를 Secret `DISCORD_WEBHOOK_URL`에 넣는다. Secret이 없으면 건너뛰고, 게시가 실패해도 릴리스는 성공으로 남는다.
+
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
