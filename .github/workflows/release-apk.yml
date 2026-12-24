@@ -1,7 +1,8 @@
 name: APK 빌드 · 릴리스
 
-# Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로만 실행한다 (자동 실행 없음)
-#   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
+# 실행: Actions 탭 › "APK 빌드 · 릴리스" › Run workflow (수동) · 매일 04:41 KST 자동 (원본 main이 바뀐 날만, 배포용만)
+#   1) 원본 게임 레포(2piece227)를 읽기만 해서(고치지 않음, 원본에 쓰는 권한 없음) prepare.sh로 www/를 만들고
+#      자동 점검(safety/check.sh): 모르는 외부 주소가 새로 생기거나 앱 오프라인 장치가 기대는 코드가 바뀌면 멈춘다
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
 # 종류: share(배포용, 태그 v<버전>) · dev(제작용, 태그 dev-v<버전>) · both(둘 다, 릴리스 두 개)
@@ -11,6 +12,8 @@ name: APK 빌드 · 릴리스
 #   B. 컴퓨터에서 만든 키: Secrets LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD
 
 on:
+  schedule:
+    - cron: '41 19 * * *'   # 19:41 UTC = 04:41 KST
   workflow_dispatch:
     inputs:
       version:
@@ -37,16 +40,44 @@ concurrency:
   group: release-apk
   cancel-in-progress: false
 
+env:
+  GAME_REPO: 2piece227/League-maneger-27   # 원본 (라이브 lm27.party의 main). 읽기만 한다
+
 jobs:
+  # 자동 실행: 원본 main이 마지막 릴리스 이후 바뀌었을 때만 빌드한다 (수동 실행은 항상 빌드)
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+      ref: ${{ steps.c.outputs.ref }}
+      version: ${{ steps.c.outputs.version }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "ref=${{ inputs.game_ref }}" >> "$GITHUB_OUTPUT"; echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"; exit 0; fi
+          SHA=$(git ls-remote "https://github.com/${GAME_REPO}" refs/heads/main | cut -f1)
+          [ -n "$SHA" ] || { echo "::error::원본 main을 읽지 못했습니다"; exit 1; }
+          if gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq '.[].body' | grep -q "@ ${SHA::7} "; then
+            echo "원본 main ${SHA::7} 은 이미 릴리스되어 있습니다. 건너뜁니다"; echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "원본 main ${SHA::7} 새로 빌드"
+          echo "build=true" >> "$GITHUB_OUTPUT"; echo "ref=$SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$(date -u +%Y.%-m%d).${{ github.run_number }}-auto" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      GAME_REPO: Yuzen3220/League-maneger-27
-      VERSION: ${{ inputs.version }}
-      GAME_REF: ${{ inputs.game_ref }}
+      VERSION: ${{ needs.check.outputs.version }}
+      GAME_REF: ${{ needs.check.outputs.ref }}
       VCODE: ${{ github.run_number }}
-      KIND: ${{ inputs.kind || 'both' }}
+      KIND: ${{ inputs.kind || 'share' }}
     steps:
       - name: 입력 확인
         run: |
@@ -85,6 +116,7 @@ jobs:
         run: |
           npm ci
           ./prepare.sh "$GITHUB_WORKSPACE/game"
+          ./safety/check.sh www
           npx cap sync android
 
       - name: 릴리스 APK 빌드
@@ -136,7 +168,7 @@ jobs:
         # 배포용 = 태그 v<버전> · 제작용 = 태그 dev-v<버전> (따로 진행, 버전도 따로 정해도 됨)
         env:
           GH_TOKEN: ${{ github.token }}
-          PRE: ${{ inputs.prerelease && '--prerelease' || '' }}
+          PRE: ${{ (github.event_name == 'schedule' || inputs.prerelease) && '--prerelease' || '' }}
         run: |
           tag_of() { if [ "$1" = share ]; then echo "v${VERSION}"; else echo "dev-v${VERSION}"; fi; }
           apk_of() { if [ "$1" = share ]; then echo "LM27-${VERSION}.apk"; else echo "LM27-dev-${VERSION}.apk"; fi; }

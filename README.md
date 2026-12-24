@@ -41,6 +41,13 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 - `mipmap-xxxhdpi/ic_launcher.png` 192×192, 배경까지 그린 완성 아이콘 (안드로이드 7.x용)
 - 배경색: `android/app/src/main/res/values/ic_launcher_background.xml`
 
+## 자동 빌드 (원본에서 바로)
+
+- 게임은 원본 레포 `2piece227/League-maneger-27`(라이브 lm27.party의 main)를 **읽기만** 해서 가져온다. 원본에는 아무것도 쓰지 않는다.
+- 매일 04:41 KST에 원본 main이 마지막 릴리스 이후 바뀌었는지 보고, 바뀌었으면 **배포용만** 빌드해 `v<날짜>.<실행번호>-auto` 프리릴리스로 올린다.
+- 빌드 전 자동 점검 `safety/check.sh`: 처음 보는 외부 주소가 게임 코드에 생기거나, 앱이 끄는 게임 코드(로그인 · 클라우드 세이브 · 온라인 · 공지 · 백업)가 바뀌면 멈춘다. 멈추면 Actions 탭에 빨간 실패로 남는다. 확인 후 괜찮은 주소는 `safety/known-hosts.txt`에 추가.
+- 원본이 비공개로 바뀌면 원본을 읽지 못해 실패한다. GitHub는 60일 동안 레포에 활동이 없으면 예약 실행을 멈춘다 (Actions 탭에서 다시 켜기).
+
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 

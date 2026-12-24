@@ -1,0 +1,15 @@
+2piece227.github.io
+api.github.com
+cdn.jsdelivr.net
+discord.com
+example.com
+flagcdn.com
+fonts.googleapis.com
+fonts.gstatic.com
+github.com
+hehqavwgpeuwlzehwtst.supabase.co
+lm27.party
+soundcloud.com
+w.soundcloud.com
+www.instagram.com
+www.w3.org
