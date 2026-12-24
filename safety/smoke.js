@@ -18,13 +18,16 @@ const srv = http.createServer((q, s) => {
   fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); s.end(d); });
 });
 
+// 어디서도 멈추지 않게: 4분 안에 끝나지 않으면 마지막 단계를 알리고 실패로 끝낸다
+let NOW = '시작';
+setTimeout(() => { console.log(`::error::앱 동작 점검이 4분 안에 끝나지 않음 (멈춘 곳: ${NOW})`); process.exit(1); }, 240000).unref();
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const bad = [], live = [], warn = [], upd = {};
   const repoSet = !fs.readFileSync(path.join(ROOT, 'js/lm27app.js'), 'utf8').includes('__LM27_REPO__');
   const fail = m => bad.push(m);
-  const b = await chromium.launch();
+  NOW = '브라우저 켜기'; const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
   // 바깥 인터넷(이미지 · 음악 · 폰트)은 막고, 라이브 서버로 가려던 것은 기록한다
   await p.route('**/*', r => {
@@ -60,7 +63,7 @@ const srv = http.createServer((q, s) => {
       return {};
     } };
   });
-  const step = async (name, fn) => { try { await fn(); } catch (e) { fail(`${name}: ${String(e.message || e).split('\n')[0]}`); } };
+  const step = async (name, fn) => { NOW = name; console.log('· ' + name); try { await fn(); } catch (e) { fail(`${name}: ${String(e.message || e).split('\n')[0]}`); } };
   const closeModals = () => p.evaluate(() => document.querySelectorAll('.modal-back').forEach(m => m.remove()));
 
   await step('첫 화면', async () => {
@@ -111,7 +114,7 @@ const srv = http.createServer((q, s) => {
     const v = await p.evaluate(() => localStorage.getItem('lm27.zzsmoke'));
     if (v !== '"왕복"') fail('불러오기 뒤 저장 내용이 돌아오지 않음');
   });
-  await b.close(); srv.close();
+  NOW = '브라우저 닫기'; await Promise.race([b.close(), new Promise(r => setTimeout(r, 10000))]); srv.close();
 
   if (live.length) fail('라이브 서버로 가는 요청: ' + [...new Set(live)].slice(0, 5).join(' , '));
   warn.forEach(w => fail('앱 스크립트 경고: ' + w));

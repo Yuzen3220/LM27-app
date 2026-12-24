@@ -163,10 +163,11 @@ jobs:
           ./safety/check.sh www
 
       - name: 앱 동작 점검 (크롬에서 앱처럼 띄워 보기)
+        timeout-minutes: 10
         run: |
-          npm i --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0 > /dev/null
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium > /dev/null
-          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node safety/smoke.js www
+          echo "playwright 받기"; npm i --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0 > /dev/null
+          echo "크롬 설치"; timeout 300 "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium > /dev/null
+          echo "점검 시작"; NODE_PATH="$RUNNER_TEMP/pw/node_modules" node safety/smoke.js www
 
       - name: 안드로이드 프로젝트에 넣기
         run: npx cap sync android
