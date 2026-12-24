@@ -29,6 +29,10 @@ on:
         type: choice
         options: [share, dev, both]
         default: share
+      notify_only:
+        description: '빌드하지 않고, 최신 배포용 APK 링크만 디스코드에 다시 보내기 (알림 시험용)'
+        type: boolean
+        default: false
       prerelease:
         description: '프리릴리스로 올리기'
         type: boolean
@@ -59,6 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
+          if [ "${{ inputs.notify_only }}" = true ]; then echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ "$EVENT" != schedule ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"; echo "ref=${{ inputs.game_ref }}" >> "$GITHUB_OUTPUT"; echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"; exit 0; fi
           SHA=$(git ls-remote "https://github.com/${GAME_REPO}" refs/heads/main | cut -f1)
@@ -68,6 +73,29 @@ jobs:
           echo "원본 main ${SHA::7} 새로 빌드"
           echo "build=true" >> "$GITHUB_OUTPUT"; echo "ref=$SHA" >> "$GITHUB_OUTPUT"
           echo "version=" >> "$GITHUB_OUTPUT"   # 빌드에서 게임 버전으로 정한다
+
+  # 알림 시험: 최신 배포용 릴리스의 APK 바로 받기 링크만 디스코드에 보낸다 (빌드 · 릴리스 없음)
+  notify:
+    needs: check
+    if: inputs.notify_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::error::DISCORD_WEBHOOK_URL Secret이 없습니다"; exit 1; fi
+          REL=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" --jq '[.[] | select(.tag_name | startswith("dev-") | not)][0]')
+          TAG=$(jq -r .tag_name <<< "$REL"); A=$(jq -r '[.assets[].name | select(endswith(".apk"))][0]' <<< "$REL"); BODY=$(jq -r .body <<< "$REL")
+          [ -n "$TAG" ] && [ "$A" != null ] || { echo "::error::배포용 릴리스를 찾지 못했습니다"; exit 1; }
+          GV=$(grep -oE '본 서버 버전 [0-9.]+' <<< "$BODY" | grep -oE '[0-9.]+$' || true)
+          VC=$(grep -oE '버전 코드 [0-9]+' <<< "$BODY" | head -1 | grep -oE '[0-9]+$' || true)
+          MSG="📦 **LM27 ${TAG#v}**${GV:+ · 본 서버 $GV}${VC:+ · 버전 코드 $VC} · 알림 시험 (새 빌드 아님)
+          APK 받기: <${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/${A}>
+          기존 앱 위에 덮어 설치"
+          jq -n --arg c "$MSG" '{username: "LM27 APK 빌드", content: $c, allowed_mentions: {parse: []}}' > hook.json
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' --data @hook.json "$HOOK" && echo "디스코드에 알렸습니다: $TAG"
 
   build:
     needs: check
