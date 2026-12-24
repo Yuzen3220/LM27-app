@@ -50,7 +50,7 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 ## 디스코드 알림
 
-릴리스가 올라가면 관리자 채널에 버전과 APK 바로 받기 링크를 올린다 (자동 · 수동 빌드 모두). 쓰려면 디스코드 채널 편집 › 연동 › 웹후크에서 만든 주소를 Secret `DISCORD_WEBHOOK_URL`에 넣는다. Secret이 없으면 건너뛰고, 게시가 실패해도 릴리스는 성공으로 남는다.
+릴리스가 올라가면 관리자 채널에 "LM27 APK 빌드" 이름으로 버전과 APK 바로 받기 링크를 올린다 (자동 · 수동 빌드 모두). 쓰려면 디스코드 채널 편집 › 연동 › 웹후크에서 만든 주소를 Secret `DISCORD_WEBHOOK_URL`에 넣는다. Secret이 없으면 건너뛰고, 게시가 실패해도 릴리스는 성공으로 남는다.
 
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.

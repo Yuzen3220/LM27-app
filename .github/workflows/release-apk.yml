@@ -227,6 +227,6 @@ jobs:
           done
           MSG="${MSG}
           게임 원본 ${GAME_SHA} · 기존 앱 위에 덮어 설치"
-          jq -n --arg c "$MSG" '{username: "LM27 빌드", content: $c, allowed_mentions: {parse: []}}' > hook.json
+          jq -n --arg c "$MSG" '{username: "LM27 APK 빌드", content: $c, allowed_mentions: {parse: []}}' > hook.json
           curl -fsS -o /dev/null -H 'Content-Type: application/json' --data @hook.json "$HOOK" && echo "디스코드에 알렸습니다"
           rm -f hook.json
