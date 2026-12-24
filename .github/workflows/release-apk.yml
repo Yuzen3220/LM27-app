@@ -17,8 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '버전 (예: 0.1.1-test). 태그는 v를 붙여 만든다'
-        required: true
+        description: '버전 이름. 비워 두면 게임 버전(본 서버 업데이트 노트의 최신 버전, 예: 2.0.6)을 그대로 쓴다'
+        required: false
+        default: ''
       game_ref:
         description: '게임 레포 브랜치 · 태그 · 커밋'
         required: true
@@ -66,7 +67,7 @@ jobs:
             echo "원본 main ${SHA::7} 은 이미 릴리스되어 있습니다. 건너뜁니다"; echo "build=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "원본 main ${SHA::7} 새로 빌드"
           echo "build=true" >> "$GITHUB_OUTPUT"; echo "ref=$SHA" >> "$GITHUB_OUTPUT"
-          echo "version=$(date -u +%Y.%-m%d).${{ github.run_number }}-auto" >> "$GITHUB_OUTPUT"
+          echo "version=" >> "$GITHUB_OUTPUT"   # 빌드에서 게임 버전으로 정한다
 
   build:
     needs: check
@@ -79,11 +80,6 @@ jobs:
       VCODE: ${{ github.run_number }}
       KIND: ${{ inputs.kind || 'share' }}
     steps:
-      - name: 입력 확인
-        run: |
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
-            echo "::error::버전 형식이 맞지 않습니다: '$VERSION' (예: 0.1.1-test)"; exit 1; fi
-
       - name: 앱 레포 받기
         uses: actions/checkout@v4
 
@@ -95,6 +91,24 @@ jobs:
           path: game
           fetch-depth: 1
           persist-credentials: false
+
+      - name: 버전 정하기 (본 서버와 같은 이름)
+        # 버전 이름 = 게임 js/updates.js 맨 위 업데이트 노트의 버전 (본 서버에 보이는 버전). 수동 입력이 있으면 그것
+        # 태그 = v<버전>. 같은 게임 버전으로 이미 릴리스가 있으면(버전은 그대로인데 원본 코드만 바뀐 경우) v<버전>-<원본 커밋 7자리>
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          GV=$(grep -oE "v: '[0-9]+\.[0-9]+\.[0-9]+'" game/js/updates.js | head -1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)
+          [ -n "$VERSION" ] || VERSION="$GV"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "::error::버전을 정하지 못했습니다: '$VERSION' (게임 버전 '$GV')"; exit 1; fi
+          SHA7=$(git -C game rev-parse --short=7 HEAD)
+          TAGV="$VERSION"
+          taken() { gh release view "v$1" > /dev/null 2>&1 || gh release view "dev-v$1" > /dev/null 2>&1; }
+          if taken "$TAGV"; then TAGV="$VERSION-$SHA7"; fi
+          if taken "$TAGV"; then echo "::error::릴리스 v$TAGV 가 이미 있습니다"; exit 1; fi
+          echo "버전 이름 $VERSION (게임 $GV) · 태그 v$TAGV"
+          { echo "VERSION=$VERSION"; echo "TAGV=$TAGV"; echo "GAME_SHA=$SHA7"; echo "GAME_VER=$GV"; } >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -153,7 +167,7 @@ jobs:
           for F in share dev; do
             IN="android/app/build/outputs/apk/$F/release/app-$F-release-unsigned.apk"
             [ -f "$IN" ] || continue
-            if [ "$F" = share ]; then OUT="LM27-${VERSION}.apk"; else OUT="LM27-dev-${VERSION}.apk"; fi
+            if [ "$F" = share ]; then OUT="LM27-${TAGV}.apk"; else OUT="LM27-dev-${TAGV}.apk"; fi
             "$BT/apksigner" sign --ks "$J" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP --out "$OUT" "$IN"
             "$BT/apksigner" verify "$OUT"
             "$BT/aapt2" dump badging "$OUT" | sed -n 1p
@@ -162,7 +176,6 @@ jobs:
           rm -f "$J"
           [ -n "$APKS" ] || { echo "::error::빌드된 APK가 없습니다"; exit 1; }
           echo "APKS=$APKS" >> "$GITHUB_ENV"
-          echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: 릴리스 올리기
         # 배포용 = 태그 v<버전> · 제작용 = 태그 dev-v<버전> (따로 진행, 버전도 따로 정해도 됨)
@@ -170,21 +183,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRE: ${{ (github.event_name == 'schedule' || inputs.prerelease) && '--prerelease' || '' }}
         run: |
-          tag_of() { if [ "$1" = share ]; then echo "v${VERSION}"; else echo "dev-v${VERSION}"; fi; }
-          apk_of() { if [ "$1" = share ]; then echo "LM27-${VERSION}.apk"; else echo "LM27-dev-${VERSION}.apk"; fi; }
+          tag_of() { if [ "$1" = share ]; then echo "v${TAGV}"; else echo "dev-v${TAGV}"; fi; }
+          apk_of() { if [ "$1" = share ]; then echo "LM27-${TAGV}.apk"; else echo "LM27-dev-${TAGV}.apk"; fi; }
           KINDS=""; for F in share dev; do [ -f "$(apk_of $F)" ] && KINDS="$KINDS $F"; done
           for F in $KINDS; do   # 하나라도 이미 있으면 아무것도 올리지 않는다
             if gh release view "$(tag_of $F)" > /dev/null 2>&1; then
               echo "::error::릴리스 $(tag_of $F) 가 이미 있습니다. 다른 버전으로 실행하세요"; exit 1; fi
           done
           for F in $KINDS; do
-            if [ "$F" = share ]; then NAME="배포용"; PKG="party.lm27.app"; TITLE="LM27 ${VERSION}"
-            else NAME="제작용"; PKG="party.lm27.app.dev"; TITLE="LM27 개발 ${VERSION}"; fi
+            if [ "$F" = share ]; then NAME="배포용"; PKG="party.lm27.app"; TITLE="LM27 ${TAGV}"
+            else NAME="제작용"; PKG="party.lm27.app.dev"; TITLE="LM27 개발 ${TAGV}"; fi
             cat > notes.md <<NOTES
           LM27 안드로이드 앱 ${NAME} (오프라인 전용) ${VERSION}
 
           - 패키지: ${PKG} (배포용 party.lm27.app · 제작용 party.lm27.app.dev는 따로 설치되고 저장 데이터도 따로입니다)
-          - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF})
+          - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF}) · 본 서버 버전 ${GAME_VER}
           - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
           - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
           - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
