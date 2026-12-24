@@ -6,7 +6,7 @@ name: APK 빌드 · 릴리스
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
 # 종류: share(배포용, 태그 v<버전>) · dev(제작용, 태그 dev-v<버전>) · both(둘 다, 릴리스 두 개)
-# 버전 코드는 실행 번호로 정해지므로 두 앱을 따로 실행해도 매번 커진다
+# 버전 코드는 1000 + 실행 번호 (두 앱을 따로 실행해도 매번 커진다. 1000부터라 새 레포로 옮겨도 예전 설치 위에 덮어 설치됨)
 # 서명 키 (둘 중 하나):
 #   A. 태블릿 · 폰: Secret LM27_KEY_PASS 하나 + "서명 키 만들기" 워크플로가 만든 signing/lm27-release.jks.enc
 #   B. 컴퓨터에서 만든 키: Secrets LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD
@@ -155,6 +155,8 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: 웹 파일 준비
+        env:
+          LM27_REPO: ${{ github.repository }}   # 앱 안 업데이트가 확인할 레포 (이 레포)
         run: |
           npm ci
           ./prepare.sh "$GITHUB_WORKSPACE/game"
@@ -177,7 +179,7 @@ jobs:
             dev)   T="assembleDevRelease" ;;
             *)     T="assembleShareRelease assembleDevRelease" ;;
           esac
-          LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" ./gradlew $T --no-daemon
+          LM27_VERSION_CODE=$((1000 + VCODE)) LM27_VERSION_NAME="$VERSION" ./gradlew $T --no-daemon
 
       - name: 서명
         env:
@@ -234,11 +236,13 @@ jobs:
 
           - 패키지: ${PKG} (배포용 party.lm27.app · 제작용 party.lm27.app.dev는 따로 설치되고 저장 데이터도 따로입니다)
           - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF}) · 본 서버 버전 ${GAME_VER}
-          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
+          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((1000 + VCODE))
           - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
           - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
 
           설치: APK를 받아 열고 "출처를 알 수 없는 앱 설치"를 허용하세요. 안드로이드 7.0 이상.
+
+          <!-- lm27-update {"code":$((1000 + VCODE)),"name":"${VERSION}","apk":"$(apk_of $F)"} -->
           NOTES
             gh release create "$(tag_of $F)" "$(apk_of $F)" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md $PRE
           done
@@ -253,7 +257,7 @@ jobs:
           if [ -z "$HOOK" ]; then echo "DISCORD_WEBHOOK_URL Secret이 없어 건너뜁니다"; exit 0; fi
           R="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases"
           if [ "$EVENT" = schedule ]; then HOW="자동 빌드"; else HOW="수동 빌드"; fi
-          MSG="📦 **LM27 ${VERSION}** · 본 서버 ${GAME_VER} · 버전 코드 $((100 + VCODE)) · ${HOW}"
+          MSG="📦 **LM27 ${VERSION}** · 본 서버 ${GAME_VER} · 버전 코드 $((1000 + VCODE)) · ${HOW}"
           # 배포용 APK 바로 받기 링크만 (릴리스 페이지 · 제작용 링크는 보내지 않는다)
           A="LM27-${TAGV}.apk"
           if [ ! -f "$A" ]; then echo "배포용 APK가 없어 디스코드 알림을 건너뜁니다"; exit 0; fi

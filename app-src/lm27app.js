@@ -73,16 +73,83 @@
           const mk = typeof SetUI.row === 'function' ? SetUI.row.bind(SetUI) : (ic, ti, sub, ctl) => `<div class="su-row"><i class="su-ic">${ic}</i><div class="su-t"><b>${ti}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="su-c">${ctl}</div></div>`;
           const t = document.createElement('div');
           t.innerHTML = mk('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
-                      + mk('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>');
+                      + mk('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>')
+                      + mk('🔄', '앱 업데이트 확인', '새 버전이 있으면 앱 안에서 받아 설치해요', '<button class="btn-ghost sm" data-lmd="upd">확인</button>');
           r0.after(...t.children);
           el.querySelector('[data-lmd="save"]').onclick = () => Dev.save();
           el.querySelector('[data-lmd="load"]').onclick = () => Dev.load();
+          el.querySelector('[data-lmd="upd"]').onclick = async () => {
+            const f = window.LMUpdate ? await window.LMUpdate.check(true) : null;
+            if (!f) return UI.toast('업데이트를 확인하지 못했습니다 (인터넷 연결을 확인하세요)');
+            if (f.latest) return UI.toast('최신 버전입니다 (' + (f.mine.name || '') + ')');
+            window.LMUpdate.ask(f);
+          };
         }
       } catch (e) { console.warn('[앱] 설정 버튼 추가 실패', e); }
       return r;
     };
   }
+  // ---------- 4. 앱 안 업데이트: 켤 때 한 번 GitHub에서 새 버전 확인 → 받기 → 설치 화면 ----------
+  //   이 앱 레포의 릴리스만 본다 (라이브 서버와 관계없음). 인터넷이 없거나 오류면 아무것도 띄우지 않는다
+  const REPO = '__LM27_REPO__';
+  const UP = (m, o) => C.nativePromise('LMUpdate', m, o || {});
+  const Upd = window.LMUpdate = {
+    async check(force) {
+      if (!/^[\w.-]+\/[\w.-]+$/.test(REPO)) return null;
+      let me; try { me = await UP('info'); } catch (e) { return null; }   // 예전 앱(업데이트 기능 없음)
+      const dev = /\.dev$/.test(me.pkg || '');
+      let list; try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=20`, { cache: 'no-store' }); if (!r.ok) return null; list = await r.json(); } catch (e) { return null; }
+      for (const rel of list || []) {
+        if (rel.draft || /^dev-/.test(rel.tag_name) !== dev) continue;
+        const m = /<!--\s*lm27-update\s*(\{.*?\})\s*-->/.exec(rel.body || ''); if (!m) continue;
+        let u; try { u = JSON.parse(m[1]); } catch (e) { continue; }
+        const asset = (rel.assets || []).find(a => a.name === u.apk); if (!asset) continue;
+        const found = { code: +u.code, name: String(u.name), url: asset.browser_download_url, size: asset.size, mine: me };
+        if (found.code > +me.code) return found;
+        return force ? Object.assign(found, { latest: true }) : null;
+      }
+      return null;
+    },
+    ask(f) {
+      const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const mb = f.size ? ` · ${Math.round(f.size / 1048576)}MB` : '';
+      UI.modal({ title: '🎉 신규 업데이트를 찾았습니다!', body: `<p><b>${E(f.name)}</b> (지금 ${E(f.mine.name || '')})${mb}</p><p class="lmu-note">받은 뒤 설치 화면에서 <b>업데이트</b>를 누르면 됩니다. 저장한 게임은 그대로 남아요.</p>`,
+        actions: [{ label: '나중에' }, { label: '지금 받기', primary: true, onClick: () => { setTimeout(() => Upd.get(f), 50); } }] });
+    },
+    async get(f) {
+      const back = UI.modal({ title: '업데이트 받는 중', body: '<div class="lmu"><progress class="lmu-bar" max="100" value="0"></progress><p class="lmu-t">준비 중…</p></div>', actions: [{ label: '닫기' }] });
+      const bar = back.querySelector('.lmu-bar'), t = back.querySelector('.lmu-t');
+      try { await UP('download', { url: f.url }); } catch (e) { t.textContent = '받기를 시작하지 못했습니다'; return; }
+      const tick = async () => {
+        let s; try { s = await UP('status'); } catch (e) { t.textContent = '받기 상태를 알 수 없습니다'; return; }
+        if (s.state === 'downloading') {
+          const tot = s.total > 0 ? s.total : f.size; const pc = tot ? Math.min(100, Math.floor(s.done / tot * 100)) : 0;
+          bar.value = pc; t.textContent = `${pc}% · ${(s.done / 1048576).toFixed(1)}MB${tot ? ' / ' + (tot / 1048576).toFixed(1) + 'MB' : ''}`;
+          return setTimeout(tick, 400);
+        }
+        if (s.state === 'error') { t.textContent = '받다가 실패했습니다: ' + (s.error || '') + ' — 인터넷을 확인하고 다시 해 주세요'; return; }
+        if (s.state === 'done') {
+          bar.value = 100; t.innerHTML = '다 받았습니다. 설치 화면을 엽니다…';
+          let r; try { r = await UP('install'); } catch (e) { t.textContent = '설치 화면을 열지 못했습니다'; return; }
+          if (r && r.needPermission) {
+            t.innerHTML = '처음 한 번: 열린 설정에서 <b>이 출처 허용</b>을 켠 뒤 돌아와 <b>설치하기</b>를 누르세요.';
+            const foot = back.querySelector('.modal-foot') || back;
+            const btn = document.createElement('button'); btn.className = 'btn-primary'; btn.textContent = '설치하기';
+            btn.onclick = async () => { try { const r2 = await UP('install'); if (r2 && r2.needPermission) UI.toast('아직 허용되지 않았습니다'); } catch (e) { UI.toast('설치 화면을 열지 못했습니다'); } };
+            foot.prepend(btn);
+          } else t.textContent = '설치 화면에서 업데이트를 누르세요.';
+        }
+      };
+      tick();
+    },
+  };
+  // 켠 뒤 잠깐 기다렸다가 (첫 화면 · 공지가 먼저) 한 번만
+  setTimeout(async () => {
+    const f = await Upd.check(false); if (!f) return;
+    let n = 0; const wait = () => { if (document.querySelector('.modal-back') && ++n < 60) return setTimeout(wait, 1000); Upd.ask(f); }; wait();
+  }, 7000);
+
   const st = document.createElement('style');
-  st.textContent = '[data-action="ranking"]{display:none!important}.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}';
+  st.textContent = '[data-action="ranking"]{display:none!important}.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}.lmu-bar{width:100%;height:14px}.lmu-t,.lmu-note{opacity:.85;font-size:.92em}';
   document.head.appendChild(st);
 })();

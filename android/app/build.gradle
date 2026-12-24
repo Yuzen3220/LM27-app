@@ -7,7 +7,7 @@ android {
         applicationId "party.lm27.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode((System.getenv("LM27_VERSION_CODE") ?: "1").toInteger())   // 워크플로가 실행 번호로 채운다 (업데이트하려면 커져야 함)
+        versionCode((System.getenv("LM27_VERSION_CODE") ?: "1").toInteger())   // 워크플로가 1000 + 실행 번호로 채운다 (업데이트하려면 커져야 함)
         versionName(System.getenv("LM27_VERSION_NAME") ?: "1.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

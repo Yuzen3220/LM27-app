@@ -21,7 +21,8 @@ const srv = http.createServer((q, s) => {
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const bad = [], live = [], warn = [];
+  const bad = [], live = [], warn = [], upd = {};
+  const repoSet = !fs.readFileSync(path.join(ROOT, 'js/lm27app.js'), 'utf8').includes('__LM27_REPO__');
   const fail = m => bad.push(m);
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true });
@@ -29,6 +30,12 @@ const srv = http.createServer((q, s) => {
   await p.route('**/*', r => {
     const u = new URL(r.request().url());
     if (u.origin === base) return r.continue();
+    if (u.hostname === 'api.github.com' && /\/releases/.test(u.pathname)) {   // 가짜 새 버전 (앱 안 업데이트 점검용)
+      upd.asked = (upd.asked || 0) + 1;
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([
+        { tag_name: 'dev-v9.9.9', draft: false, body: '<!-- lm27-update {"code":99999,"name":"9.9.9-dev","apk":"LM27-dev-9.9.9.apk"} -->', assets: [{ name: 'LM27-dev-9.9.9.apk', size: 1, browser_download_url: 'https://github.com/x/y/releases/download/dev-v9.9.9/LM27-dev-9.9.9.apk' }] },
+        { tag_name: 'v9.9.9', draft: false, body: '<!-- lm27-update {"code":99999,"name":"9.9.9","apk":"LM27-9.9.9.apk"} -->', assets: [{ name: 'LM27-9.9.9.apk', size: 1, browser_download_url: 'https://github.com/x/y/releases/download/v9.9.9/LM27-9.9.9.apk' }] } ]) });
+    }
     if (LIVE.test(u.hostname)) live.push(r.request().url());
     return r.abort();
   });
@@ -38,6 +45,13 @@ const srv = http.createServer((q, s) => {
   await p.addInitScript(() => {
     const files = {}; window.__files = files;
     window.Capacitor = { isNativePlatform: () => true, nativePromise: async (pl, m, o) => {
+      if (pl === 'LMUpdate') {
+        const U = window.__upd = window.__upd || { calls: [] }; U.calls.push(m);
+        if (m === 'info') return { pkg: 'party.lm27.app', code: 1, name: '0.0.1', canInstall: true };
+        if (m === 'download') return {};
+        if (m === 'status') return { state: 'done', done: 10, total: 10, error: '' };
+        if (m === 'install') return { needPermission: false };
+      }
       if (pl !== 'Filesystem') throw new Error('no plugin');
       if (m === 'writeFile') { files[o.path] = o.data; return { uri: 'file://' + o.path }; }
       if (m === 'readdir') return { files: Object.keys(files).filter(k => k.startsWith(o.path + '/')).map(k => ({ name: k.slice(o.path.length + 1) })) };
@@ -51,7 +65,7 @@ const srv = http.createServer((q, s) => {
 
   await step('첫 화면', async () => {
     await p.goto(base + '/index.html', { waitUntil: 'load' });
-    await p.waitForTimeout(5000); await p.mouse.click(457, 300); await p.waitForTimeout(8000); await closeModals();
+    await p.waitForTimeout(5000); await p.mouse.click(457, 300); await p.waitForTimeout(5000);
   });
   await step('오프라인 설정', async () => {
     const s = await p.evaluate(() => ({
@@ -68,7 +82,20 @@ const srv = http.createServer((q, s) => {
     if (s.btns) fail('로그인 버튼이 남아 있음');
     if (s.dev !== 'object') fail('기기 저장(LMDevice)이 없음');
   });
+  await step('앱 안 업데이트', async () => {
+    if (!repoSet) return console.log('(레포 주소가 없어 업데이트 점검은 건너뜀)');
+    const t = p.getByText('신규 업데이트를 찾았습니다!');
+    for (let i = 0; i < 15 && !(await t.count()); i++) { await p.evaluate(() => document.querySelectorAll('.modal-back').forEach(m => { if (!m.textContent.includes('신규')) m.remove(); })); await p.waitForTimeout(1000); }
+    if (!(await t.count())) { const mods = await p.evaluate(() => [...document.querySelectorAll('.modal-back')].map(m => m.textContent.slice(0, 40))); return fail('새 버전 알림 창이 뜨지 않음 (열린 창: ' + mods.join(' / ') + ')'); }
+    const txt = await p.locator('.modal-back').last().textContent();
+    if (!/9\.9\.9/.test(txt) || /dev/.test(txt)) fail('배포용 새 버전(9.9.9)이 아닌 것을 알림: ' + txt.slice(0, 80));
+    await p.locator('.modal-foot button', { hasText: '지금 받기' }).last().click(); await p.waitForTimeout(2000);
+    const calls = await p.evaluate(() => (window.__upd || {}).calls || []);
+    if (!calls.includes('download') || !calls.includes('install')) fail('받기 → 설치 화면 순서가 돌지 않음: ' + calls.join(','));
+    await closeModals();
+  });
   await step('보이는 로그인 · 투표 글자', async () => {
+    await closeModals();
     const t = await p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null && !e.children.length && /로그인|투표하/.test(e.textContent)).map(e => e.textContent.trim().slice(0, 40)));
     if (t.length) fail('화면에 로그인 · 투표 글자가 보임: ' + t.slice(0, 3).join(' / '));
   });
@@ -89,5 +116,5 @@ const srv = http.createServer((q, s) => {
   if (live.length) fail('라이브 서버로 가는 요청: ' + [...new Set(live)].slice(0, 5).join(' , '));
   warn.forEach(w => fail('앱 스크립트 경고: ' + w));
   if (bad.length) { bad.forEach(m => console.log('::error::' + m)); process.exit(1); }
-  console.log('앱 동작 점검 통과: 라이브 서버 요청 0 · 로그인 · 클라우드 · 온라인 꺼짐 · 기기 저장 → 불러오기 됨');
+  console.log('앱 동작 점검 통과: 라이브 서버 요청 0 · 로그인 · 클라우드 · 온라인 꺼짐 · 기기 저장 → 불러오기 됨' + (repoSet ? ' · 새 버전 알림 → 받기 → 설치 화면' : ''));
 })().catch(e => { console.log('::error::앱 동작 점검을 실행하지 못함: ' + e.message); process.exit(1); });

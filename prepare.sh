@@ -10,6 +10,9 @@ rm -rf "$HERE/www"; mkdir -p "$HERE/www"
 # 3.0.0부터 라이브(build.sh)는 새 구조 next.html을 첫 화면(index.html)으로 쓴다. 앱도 똑같이 (next.html이 없던 예전 게임은 index.html 그대로)
 if [ -f "$HERE/www/next.html" ]; then cp "$HERE/www/next.html" "$HERE/www/index.html"; echo "새 구조 next.html → index.html"; fi
 cp "$HERE/app-src/lm27app-guard.js" "$HERE/app-src/lm27app.js" "$HERE/www/js/"
+# 앱 안 업데이트가 확인할 레포 (워크플로가 LM27_REPO=소유자/레포 로 넘긴다. 없으면 업데이트 확인을 하지 않음)
+case "${LM27_REPO:-}" in ''|*[!A-Za-z0-9._/-]*) R="" ;; *) R="$LM27_REPO" ;; esac
+sed -i "s#__LM27_REPO__#$R#" "$HERE/www/js/lm27app.js"
 python3 - "$HERE/www/index.html" <<'PY'
 import re,sys
 p=sys.argv[1]; s=open(p,encoding='utf-8').read()
