@@ -131,7 +131,15 @@ jobs:
           npm ci
           ./prepare.sh "$GITHUB_WORKSPACE/game"
           ./safety/check.sh www
-          npx cap sync android
+
+      - name: 앱 동작 점검 (크롬에서 앱처럼 띄워 보기)
+        run: |
+          npm i --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0 > /dev/null
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium > /dev/null
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node safety/smoke.js www
+
+      - name: 안드로이드 프로젝트에 넣기
+        run: npx cap sync android
 
       - name: 릴리스 APK 빌드
         working-directory: android

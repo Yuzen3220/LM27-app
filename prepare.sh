@@ -6,7 +6,9 @@ SRC="${1:?레포 경로}"; HERE="$(cd "$(dirname "$0")" && pwd)"
 rm -rf "$HERE/www"; mkdir -p "$HERE/www"
 (cd "$SRC" && tar -cf - --exclude=./dist --exclude=./.git --exclude=./.github --exclude=./.claude --exclude=./.wrangler --exclude=./node_modules \
   --exclude=./tools --exclude=./supabase --exclude=./site --exclude='*.md' --exclude=./worker.js --exclude=./wrangler.jsonc \
-  --exclude=./.assetsignore --exclude=./build.sh --exclude=./.gitignore --exclude=./mockup --exclude=./docs .) | tar -xf - -C "$HERE/www"
+  --exclude=./.assetsignore --exclude=./build.sh --exclude=./.gitignore --exclude=./mockup --exclude=./docs --exclude=./next .) | tar -xf - -C "$HERE/www"
+# 3.0.0부터 라이브(build.sh)는 새 구조 next.html을 첫 화면(index.html)으로 쓴다. 앱도 똑같이 (next.html이 없던 예전 게임은 index.html 그대로)
+if [ -f "$HERE/www/next.html" ]; then cp "$HERE/www/next.html" "$HERE/www/index.html"; echo "새 구조 next.html → index.html"; fi
 cp "$HERE/app-src/lm27app-guard.js" "$HERE/app-src/lm27app.js" "$HERE/www/js/"
 python3 - "$HERE/www/index.html" <<'PY'
 import re,sys

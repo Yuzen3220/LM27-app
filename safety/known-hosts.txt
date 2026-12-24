@@ -9,6 +9,7 @@ fonts.gstatic.com
 github.com
 hehqavwgpeuwlzehwtst.supabase.co
 lm27.party
+react.dev
 soundcloud.com
 w.soundcloud.com
 www.instagram.com

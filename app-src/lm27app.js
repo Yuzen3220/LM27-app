@@ -69,9 +69,11 @@
       try {
         const row = el.querySelector('button[data-su="backup"]'); const r0 = row && row.closest('.su-row');
         if (r0 && !el.querySelector('[data-lmd]')) {
+          // 3.0.0 새 구조에는 SetUI.row가 없다 → 같은 모양을 직접 만든다
+          const mk = typeof SetUI.row === 'function' ? SetUI.row.bind(SetUI) : (ic, ti, sub, ctl) => `<div class="su-row"><i class="su-ic">${ic}</i><div class="su-t"><b>${ti}</b>${sub ? `<small>${sub}</small>` : ''}</div><div class="su-c">${ctl}</div></div>`;
           const t = document.createElement('div');
-          t.innerHTML = SetUI.row('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
-                      + SetUI.row('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>');
+          t.innerHTML = mk('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
+                      + mk('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>');
           r0.after(...t.children);
           el.querySelector('[data-lmd="save"]').onclick = () => Dev.save();
           el.querySelector('[data-lmd="load"]').onclick = () => Dev.load();
