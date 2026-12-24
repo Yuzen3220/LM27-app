@@ -98,17 +98,19 @@
       if (!/^[\w.-]+\/[\w.-]+$/.test(REPO)) return null;
       let me; try { me = await UP('info'); } catch (e) { return null; }   // 예전 앱(업데이트 기능 없음)
       const dev = /\.dev$/.test(me.pkg || '');
-      let list; try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=20`, { cache: 'no-store' }); if (!r.ok) return null; list = await r.json(); } catch (e) { return null; }
+      let list; try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=60`, { cache: 'no-store' }); if (!r.ok) return null; list = await r.json(); } catch (e) { return null; }
+      // GitHub 목록은 최신순이 아니다 → 이 앱 종류(배포용 v… / 제작용 dev-v…) 중 버전 코드가 가장 큰 것을 고른다
+      let best = null;
       for (const rel of list || []) {
         if (rel.draft || /^dev-/.test(rel.tag_name) !== dev) continue;
         const m = /<!--\s*lm27-update\s*(\{.*?\})\s*-->/.exec(rel.body || ''); if (!m) continue;
         let u; try { u = JSON.parse(m[1]); } catch (e) { continue; }
-        const asset = (rel.assets || []).find(a => a.name === u.apk); if (!asset) continue;
-        const found = { code: +u.code, name: String(u.name), url: asset.browser_download_url, size: asset.size, mine: me };
-        if (found.code > +me.code) return found;
-        return force ? Object.assign(found, { latest: true }) : null;
+        const asset = (rel.assets || []).find(a => a.name === u.apk); if (!asset || !(+u.code > 0)) continue;
+        if (!best || +u.code > best.code) best = { code: +u.code, name: String(u.name), url: asset.browser_download_url, size: asset.size, mine: me };
       }
-      return null;
+      if (!best) return null;
+      if (best.code > +me.code) return best;
+      return force ? Object.assign(best, { latest: true }) : null;
     },
     ask(f) {
       const E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

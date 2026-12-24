@@ -37,6 +37,7 @@ setTimeout(() => { console.log(`::error::앱 동작 점검이 4분 안에 끝나
       upd.asked = (upd.asked || 0) + 1;
       return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([
         { tag_name: 'dev-v9.9.9', draft: false, body: '<!-- lm27-update {"code":99999,"name":"9.9.9-dev","apk":"LM27-dev-9.9.9.apk"} -->', assets: [{ name: 'LM27-dev-9.9.9.apk', size: 1, browser_download_url: 'https://github.com/x/y/releases/download/dev-v9.9.9/LM27-dev-9.9.9.apk' }] },
+        { tag_name: 'v1.0.0', draft: false, body: '<!-- lm27-update {"code":5,"name":"1.0.0","apk":"LM27-1.0.0.apk"} -->', assets: [{ name: 'LM27-1.0.0.apk', size: 1, browser_download_url: 'https://github.com/x/y/releases/download/v1.0.0/LM27-1.0.0.apk' }] },
         { tag_name: 'v9.9.9', draft: false, body: '<!-- lm27-update {"code":99999,"name":"9.9.9","apk":"LM27-9.9.9.apk"} -->', assets: [{ name: 'LM27-9.9.9.apk', size: 1, browser_download_url: 'https://github.com/x/y/releases/download/v9.9.9/LM27-9.9.9.apk' }] } ]) });
     }
     if (LIVE.test(u.hostname)) live.push(r.request().url());
